@@ -2,6 +2,18 @@ document.addEventListener("DOMContentLoaded", async () => {
  
   const currentLangText = document.getElementById("current-lang");
   const currentLangMobile = document.getElementById("current-lang-mobile");    
+
+  // تحديد جذر الموقع من مسار هذا الملف حتى تعمل الترجمات داخل أي مسار نشر.
+  const languageScript = Array.from(document.scripts).find((script) => {
+    try {
+      return new URL(script.src, document.baseURI).pathname.toLowerCase().endsWith("/javascript/lang.js");
+    } catch (_) {
+      return false;
+    }
+  });
+  const siteRoot = languageScript
+    ? new URL("../", languageScript.src)
+    : new URL("./", document.baseURI);
  
   const LANG_CONFIG = {     
     ar: { name: "العربية", dir: "rtl", font: "'Cairo', sans-serif" },     
@@ -150,8 +162,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.body.className = "";
     document.body.classList.add(`lang-${lang}`);
 
-fetch(`/locales/${lang}.json`)    
-  .then(res => res.json())    
+fetch(new URL(`locales/${lang}.json`, siteRoot))
+  .then(res => {
+    if (!res.ok) throw new Error(`تعذر تحميل ترجمة اللغة (${res.status}).`);
+    return res.json();
+  })
   .then(data => {    
 
     // ===== الترجمة العادية =====
