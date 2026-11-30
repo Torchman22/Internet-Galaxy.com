@@ -179,92 +179,111 @@ window.addEventListener('DOMContentLoaded', switchNavbar);
 window.addEventListener('resize', switchNavbar);
 
 
-         //start  
-
-window.addEventListener("load", () => {
-
+// تلميح التمرير الأفقي: يعمل مرة واحدة ويتوقف فور بدء تفاعل المستخدم.
+(() => {
   const nav = document.querySelector(".navbar-scroll");
   if (!nav) return;
-  // الكود التالي يؤكد عمل التمرير مرة واحدة فقط 
-  if (localStorage.getItem("swipeDone")) return;
 
-  function waitForContent(callback) {
-    const images = nav.querySelectorAll('img');
-    let imagesToLoad = images.length;
-    
-    if (imagesToLoad === 0) {
+  const wasHintShown = () => {
+    try {
+      return localStorage.getItem("swipeDone") === "true";
+    } catch (_) {
+      return false;
+    }
+  };
+  const markHintShown = () => {
+    try {
+      localStorage.setItem("swipeDone", "true");
+    } catch (_) {}
+  };
+  if (wasHintShown()) return;
+
+  let hintCanceled = false;
+  let animationFrameId = null;
+  let startTimer = null;
+  let returnTimer = null;
+
+  const cancelHint = () => {
+    if (hintCanceled) return;
+    hintCanceled = true;
+    window.clearTimeout(startTimer);
+    window.clearTimeout(returnTimer);
+    if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
+    markHintShown();
+  };
+
+  // أي سحب أو عجلة أو مفتاح من المستخدم يلغي الحركة التلقائية ولا يعيد الشريط للخلف.
+  ["pointerdown", "touchstart", "wheel", "keydown"].forEach((eventName) => {
+    nav.addEventListener(eventName, cancelHint, { passive: true, once: true });
+  });
+
+  const waitForContent = (callback) => {
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
       callback();
+    };
+
+    const images = Array.from(nav.querySelectorAll("img"));
+    const pendingImages = images.filter((image) => !image.complete);
+    if (!pendingImages.length) {
+      finish();
       return;
     }
-    
-    let loadedImages = 0;
-    images.forEach(img => {
-      if (img.complete) {
-        loadedImages++;
-      } else {
-        img.addEventListener('load', () => {
-          loadedImages++;
-          if (loadedImages === imagesToLoad) callback();
-        });
-        img.addEventListener('error', () => {
-          loadedImages++;
-          if (loadedImages === imagesToLoad) callback();
-        });
-      }
+
+    let remainingImages = pendingImages.length;
+    pendingImages.forEach((image) => {
+      const onSettled = () => {
+        remainingImages -= 1;
+        if (remainingImages === 0) finish();
+      };
+      image.addEventListener("load", onSettled, { once: true });
+      image.addEventListener("error", onSettled, { once: true });
     });
-    
-    setTimeout(callback, 500);
-  }
+    window.setTimeout(finish, 500);
+  };
 
-  waitForContent(() => {
-    
-    if (nav.scrollWidth <= nav.clientWidth) return;
-
-    const isRTL = document.documentElement.dir === "rtl";
-    const hiddenWidth = nav.scrollWidth - nav.clientWidth;
-    const distance = Math.min(hiddenWidth * 0.8, 350);
-    const moveDistance = Math.max(distance, 80);
-    const duration = 1200;
-    
-    // دالة للتمرير بسلاسة باستخدام scrollBy
-    function smoothScrollBy(deltaX, duration) {
-      const startTime = performance.now();
-      const startScrollLeft = nav.scrollLeft;
-      
-      function animate(currentTime) {
-        const elapsed = currentTime - startTime;
-        const progress = Math.min(elapsed / duration, 1);
-        const ease = 0.5 - Math.cos(progress * Math.PI) / 2;
-        
-        nav.scrollLeft = startScrollLeft + (deltaX * ease);
-        
-        if (progress < 1) {
-          requestAnimationFrame(animate);
-        }
+  const smoothScrollBy = (deltaX, duration) => {
+    const startTime = performance.now();
+    const startScrollLeft = nav.scrollLeft;
+    const animate = (currentTime) => {
+      if (hintCanceled) {
+        animationFrameId = null;
+        return;
       }
-      
-      requestAnimationFrame(animate);
-    }
-    
-    setTimeout(() => {
-      // في LTR: deltaX موجبة (للتحرك لليمين)
-      // في RTL: deltaX سالبة (للتحرك لليمين أيضاً لأن RTL معكوس)
-      // أفضل حل: نجبر الحركة على أن تكون باتجاه +moveDistance بغض النظر عن RTL/LTR
-      const deltaX = isRTL ? -moveDistance : moveDistance;
-      
-      // التحرك للأمام
-      smoothScrollBy(deltaX, duration);
-      
-      // العودة للخلف
-      setTimeout(() => {
-        smoothScrollBy(-deltaX, duration);
-      }, duration + 200);
-      
-    }, 800);
-    
-    // localStorage.setItem("swipeDone", "true");
+
+      const progress = Math.min((currentTime - startTime) / duration, 1);
+      const ease = 0.5 - Math.cos(progress * Math.PI) / 2;
+      nav.scrollLeft = startScrollLeft + (deltaX * ease);
+
+      if (progress < 1) animationFrameId = requestAnimationFrame(animate);
+      else animationFrameId = null;
+    };
+    animationFrameId = requestAnimationFrame(animate);
+  };
+
+  window.addEventListener("load", () => {
+    if (hintCanceled) return;
+    waitForContent(() => {
+      if (hintCanceled || nav.scrollWidth <= nav.clientWidth) return;
+
+      const hiddenWidth = nav.scrollWidth - nav.clientWidth;
+      const moveDistance = Math.max(Math.min(hiddenWidth * 0.8, 350), 80);
+      const duration = 1200;
+      const deltaX = document.documentElement.dir === "rtl" ? -moveDistance : moveDistance;
+
+      markHintShown();
+      startTimer = window.setTimeout(() => {
+        if (hintCanceled) return;
+        smoothScrollBy(deltaX, duration);
+        returnTimer = window.setTimeout(() => {
+          if (!hintCanceled) smoothScrollBy(-deltaX, duration);
+        }, duration + 200);
+      }, 800);
+    });
   });
-});
+})();
 
 
                                                                                                  //end
