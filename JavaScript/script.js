@@ -1,76 +1,103 @@
 document.addEventListener("DOMContentLoaded", () => {
-  const normal_navbar = document.querySelector(".normal_navbar");
-  const mobile_navbar = document.querySelector(".mobile_navbar");
+  const normalNavbar = document.querySelector(".normal_navbar");
+  const mobileNavbar = document.querySelector(".mobile_navbar");
   const progress = document.querySelector(".progress");
-  const contentBelow = normal_navbar.nextElementSibling;
-  const contentBelow2 = mobile_navbar.nextElementSibling;
+  const referenceNavbar = mobileNavbar || normalNavbar;
+  if (!referenceNavbar) return;
 
-  /*if (contentBelow) {
-    const normalNavbarHeight = normal_navbar.offsetHeight;
-  }*/
-   //الكود الذي يقوم بعمل مسافة بمقدار ال navbar .
-  if (contentBelow2) {
-    const mobileNavbarHeight = mobile_navbar.offsetHeight;
-    contentBelow2.style.marginTop = `${mobileNavbarHeight}px`; // ✅ إضافة المسافة
-  }
+  // Reserve the visible navbar's exact height in normal document flow.
+  const navbarSpace = document.createElement("div");
+  navbarSpace.className = "navbar-space";
+  referenceNavbar.insertAdjacentElement("afterend", navbarSpace);
 
+  let navbarHidden = false;
   let lastScrollY = window.scrollY;
+  let pendingScrollFrame = false;
+  let lastDirection = 0;
+  let directionDistance = 0;
+  let lastToggleAt = 0;
+
+  const getActiveNavbar = () => {
+    if (normalNavbar && getComputedStyle(normalNavbar).display !== "none") return normalNavbar;
+    if (mobileNavbar && getComputedStyle(mobileNavbar).display !== "none") return mobileNavbar;
+    return null;
+  };
+
+  const updateNavbarSpace = () => {
+    const activeNavbar = getActiveNavbar();
+    navbarSpace.style.height = activeNavbar && !navbarHidden ? `${activeNavbar.offsetHeight}px` : "0px";
+  };
+
+  const setNavbarHidden = (hidden) => {
+    if (navbarHidden === hidden) return;
+    navbarHidden = hidden;
+    [normalNavbar, mobileNavbar].filter(Boolean).forEach((navbar) => {
+      navbar.style.transform = hidden ? `translateY(-${navbar.offsetHeight}px)` : "translateY(0px)";
+    });
+    updateNavbarSpace();
+    if (progress) {
+      const activeNavbar = getActiveNavbar();
+      progress.style.transform = hidden || !activeNavbar ? "translateY(0px)" : `translateY(${activeNavbar.offsetHeight}px)`;
+    }
+  };
+
+  updateNavbarSpace();
+  window.addEventListener("resize", updateNavbarSpace);
 
   window.addEventListener("scroll", () => {
-    const currentScrollY = window.scrollY;
+    if (pendingScrollFrame) return;
+    pendingScrollFrame = true;
 
-    const scrollingDown = currentScrollY > lastScrollY;
-    const scrollingUp = currentScrollY < lastScrollY;
+    requestAnimationFrame(() => {
+      pendingScrollFrame = false;
+      const currentScrollY = window.scrollY;
+      const delta = currentScrollY - lastScrollY;
+      lastScrollY = currentScrollY;
 
-    if (scrollingDown) {
-      // إخفاء الشريط بتحريكه للأعلى
-      normal_navbar.style.transform = `translateY(-${normal_navbar.offsetHeight}px)`;
-      mobile_navbar.style.transform = `translateY(-${mobile_navbar.offsetHeight}px)`;
-      if (progress) progress.style.transform = `translateY(0px)`;
-    } else if (scrollingUp) {
-      // إظهار الشريط بتحريكه للأسفل
-      normal_navbar.style.transform = `translateY(0px)`;
-      mobile_navbar.style.transform = `translateY(0px)`;
-      if (progress) {
-        if (getComputedStyle(normal_navbar).display !== "none") {
-          progress.style.transform = `translateY(${normal_navbar.offsetHeight}px)`;
-        } else if (getComputedStyle(mobile_navbar).display !== "none") {
-          progress.style.transform = `translateY(${mobile_navbar.offsetHeight}px)`;
+      if (currentScrollY <= 0) {
+        lastDirection = 0;
+        directionDistance = 0;
+        setNavbarHidden(false);
+      } else if (delta !== 0) {
+        const direction = Math.sign(delta);
+        if (direction !== lastDirection) {
+          lastDirection = direction;
+          directionDistance = 0;
+        }
+        directionDistance += Math.abs(delta);
+
+        // Ignore tiny reversals from touchpad, wheel, and scroll anchoring noise.
+        const threshold = direction > 0 ? 14 : 10;
+        if (directionDistance >= threshold) {
+          const desiredHidden = direction > 0;
+          const now = performance.now();
+          if (desiredHidden !== navbarHidden && now - lastToggleAt >= 140) {
+            setNavbarHidden(desiredHidden);
+            lastToggleAt = now;
+          }
+          directionDistance = 0;
         }
       }
-    }
 
-    lastScrollY = currentScrollY;
+      if (progress) {
+        const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+        const scrollPercent = docHeight > 0 ? Math.floor((currentScrollY / docHeight) * 100) : 0;
+        progress.style.width = `${scrollPercent}%`;
+      }
+    });
+  }, { passive: true });
 
-    // تحديث شريط التقدم
-    if (progress) {
-      const scrollTop = window.scrollY;
-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      const scrollPercent = Math.floor((scrollTop / docHeight) * 100);
-      progress.style.width = `${scrollPercent}%`;
-    }
+  [normalNavbar, mobileNavbar].filter(Boolean).forEach((navbar) => {
+    navbar.style.transition = "transform 0.3s ease";
   });
-
-  // عند تحميل الصفحة، ضع progress أسفل الشريط
-  if (progress) {
-    if (getComputedStyle(normal_navbar).display !== "none") {
-      progress.style.transform = `translateY(${normal_navbar.offsetHeight}px)`;
-    } else if (getComputedStyle(mobile_navbar).display !== "none") {
-      progress.style.transform = `translateY(${mobile_navbar.offsetHeight}px)`;
-    }
-  }
-
-  // تفعيل الانتقال السلس للحركة
-  normal_navbar.style.transition = "transform 0.3s ease";
-  mobile_navbar.style.transition = "transform 0.3s ease";
   if (progress) progress.style.transition = "transform 0.3s ease, width 0.2s ease";
 });
-
 
 //كود التعديل على navbar في الحالة الطبيعية بدون وجود قائمة لغات 
 document.addEventListener("DOMContentLoaded", () => {
   const normal_navbar = document.querySelector(".navbar");
   const progress = document.querySelector(".progress");
+  if (!normal_navbar) return;
 
   // ✅ أضف هذا الجزء لعمل إزاحة للمحتوى
   const contentBelow = normal_navbar.nextElementSibling;
@@ -137,9 +164,9 @@ function switchNavbar() {
   const normalNavbar = document.querySelector('.normal_navbar');
   const mobileNavbar = document.querySelector('.mobile_navbar');
 
-  if (window.innerWidth <= 768) {
+  if (window.innerWidth <= 900) {
     if (normalNavbar) normalNavbar.style.display = 'none';
-    if (mobileNavbar) mobileNavbar.style.display = 'flex';
+    if (mobileNavbar) mobileNavbar.style.display = 'block';
   } else {
     if (normalNavbar) normalNavbar.style.display = 'flex';
     if (mobileNavbar) mobileNavbar.style.display = 'none';
@@ -152,54 +179,9 @@ window.addEventListener('DOMContentLoaded', switchNavbar);
 window.addEventListener('resize', switchNavbar);
 
 
-         //كود التحكم في القائمة المنسدلة للغات 
-document.addEventListener("DOMContentLoaded", () => {
-  const langButton = document.querySelector(".lang-menu2");
-  const dropdown = langButton.querySelector("ul");
+         //start  
 
-  // خصائص ثابتة
-  dropdown.style.position = "fixed";
-  dropdown.style.display = "none";
-  dropdown.style.zIndex = "99999";
-
-  // تبديل الإظهار عند الضغط
-  langButton.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const isVisible = dropdown.style.display === "block";
-
-    if (isVisible) {
-      dropdown.style.display = "none";
-    } else {
-      const rect = langButton.getBoundingClientRect();
-      dropdown.style.left = rect.left + "px";
-      dropdown.style.top = rect.bottom + "px";
-      dropdown.style.display = "block";
-    }
-  });
-
-  // إغلاق عند النقر خارج الزر والقائمة
-  document.addEventListener("click", (e) => {
-    if (!langButton.contains(e.target) && !dropdown.contains(e.target)) {
-      dropdown.style.display = "none";
-    }
-  });
-
-  // إغلاق عند التمرير الرأسي أو الأفقي على النافذة
-  window.addEventListener("scroll", () => {
-    dropdown.style.display = "none";
-  }, { passive: true });
-
-  // 🔵 إضافة: إغلاق عند التمرير داخل أي عنصر لديه overflow
-  const scrollableParents = document.querySelectorAll(".navbar-scroll, .some-other-scroll-container");
-  scrollableParents.forEach(parent => {
-    parent.addEventListener("scroll", () => {
-      dropdown.style.display = "none";
-    }, { passive: true });
-  });
-
-
-
-  window.addEventListener("load", () => {
+window.addEventListener("load", () => {
 
   const nav = document.querySelector(".navbar-scroll");
   if (!nav) return;
@@ -283,13 +265,309 @@ document.addEventListener("DOMContentLoaded", () => {
     // localStorage.setItem("swipeDone", "true");
   });
 });
+
+
+                                                                                                 //end
+
+
+
+// البحث الفوري في محتوى الموقع مع احترام لغة الصفحة واتجاهها.
+document.addEventListener("DOMContentLoaded", () => {
+  const searchInputs = Array.from(document.querySelectorAll('.search-box input[name="search"]'));
+  if (!searchInputs.length) return;
+
+  // تحديد مجلد الموقع من مسار هذا الملف حتى تعمل الروابط داخل الصفحات الفرعية.
+  const searchScript = Array.from(document.scripts).find((script) => {
+    try {
+      return new URL(script.src, document.baseURI).pathname.toLowerCase().endsWith('/javascript/script.js');
+    } catch {
+      return false;
+    }
+  });
+  const siteRoot = searchScript ? new URL('../', searchScript.src) : new URL('./', window.location.href);
+
+  // مفاتيح نتائج البحث مأخوذة من ملفات الترجمة، والمسارات تشير إلى صفحات موجودة.
+  const navbarSearchDefinitions = [
+    { title: 'article2.title', description: 'article2.description', keywords: 'article2.keywords', aliases: ['a1_title', 'a1_desc', 'c1_title', 'c1_desc'], path: 'Articles/Articles/Article-1 (smooking).html', category: 'articles' },
+    { title: 'article3.title', description: 'article3.description', keywords: 'article3.keywords', aliases: ['a2_title', 'a2_desc', 'c2_title', 'c2_desc'], path: 'Articles/Articles/Article-2 (AI).html', category: 'articles' },
+    { title: 'article4.title', description: 'article4.description', keywords: 'article4.keywords', aliases: ['a3_title', 'a3_desc', 'c3_title', 'c3_desc'], path: 'Articles/Articles/Article-3 (غض البصر).html', category: 'articles' },
+    { title: 'article1.title', description: 'article1.description', keywords: 'article1.keywords', aliases: ['a5_title', 'a5_desc', 'c4_title', 'c4_desc'], path: 'Articles/Articles/Articl-4 (العادة السرية).html', category: 'articles' },
+    { title: 'article5.title', description: 'article5.description', keywords: 'article5.keywords', aliases: ['a4_title', 'a4_desc', 'b1_title', 'b1_desc'], path: 'Articles/Programs/Eye Rest Article.html', category: 'programs' },
+    { title: 'b2_title', description: 'b2_desc', aliases: [], path: 'Programs.html#security-programs', category: 'programs' },
+    { title: 'about_title', description: 'about_desc', aliases: ['contact_title', 'contact_desc'], path: 'About.html', category: 'about' }
+  ];
+
+  // رسائل واجهة البحث مترجمة لتظل واضحة عند تبديل لغة الموقع.
+  const searchMessages = {
+    ar: { loading: 'جارٍ البحث…', empty: 'لم يتم العثور على نتائج', label: 'نتائج البحث' },
+    en: { loading: 'Searching…', empty: 'No results found', label: 'Search results' },
+    fr: { loading: 'Recherche…', empty: 'Aucun résultat trouvé', label: 'Résultats de recherche' },
+    de: { loading: 'Suche läuft…', empty: 'Keine Ergebnisse gefunden', label: 'Suchergebnisse' },
+    es: { loading: 'Buscando…', empty: 'No se encontraron resultados', label: 'Resultados de búsqueda' },
+    zh: { loading: '正在搜索…', empty: '未找到结果', label: '搜索结果' },
+    hi: { loading: 'खोज जारी है…', empty: 'कोई परिणाम नहीं मिला', label: 'खोज परिणाम' },
+    ja: { loading: '検索中…', empty: '検索結果が見つかりません', label: '検索結果' },
+    id: { loading: 'Mencari…', empty: 'Tidak ada hasil ditemukan', label: 'Hasil pencarian' },
+    ko: { loading: '검색 중…', empty: '검색 결과가 없습니다', label: '검색 결과' },
+    ru: { loading: 'Идёт поиск…', empty: 'Ничего не найдено', label: 'Результаты поиска' }
+  };
+
+  // إنشاء قائمة نتائج مشتركة للحقلين العادي والهاتف.
+  const resultsPanel = document.createElement('div');
+  resultsPanel.className = 'search-result-panel';
+  resultsPanel.id = 'navbar-search-results';
+  resultsPanel.setAttribute('role', 'listbox');
+  document.body.appendChild(resultsPanel);
+  searchInputs.forEach((input) => {
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-controls', resultsPanel.id);
+    input.setAttribute('aria-expanded', 'false');
+    input.setAttribute('autocomplete', 'off');
+  });
+
+  const localeCache = new Map();
+  let activeSearchInput = null;
+  let activeResults = [];
+  let activeResultIndex = -1;
+  let searchRequestId = 0;
+  let searchTimer = 0;
+
+  const getLanguage = () => {
+    const language = (document.documentElement.lang || 'en').toLowerCase().split('-')[0];
+    return searchMessages[language] ? language : 'en';
+  };
+
+  const getLocale = (language) => {
+    if (!localeCache.has(language)) {
+      const localeUrl = new URL(`locales/${language}.json`, siteRoot);
+      localeCache.set(language, fetch(localeUrl).then((response) => {
+        if (!response.ok) throw new Error('تعذر تحميل ملف ترجمة البحث.');
+        return response.json();
+      }).catch((error) => {
+        localeCache.delete(language);
+        throw error;
+      }));
+    }
+    return localeCache.get(language);
+  };
+
+  const getLocaleValue = (locale, key) => key.split('.').reduce((value, part) => value && value[part], locale);
+
+  // توحيد الحروف العربية وإزالة التشكيل لتسهيل العثور على الكلمة.
+  const normalizeSearchText = (value) => String(value || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+
+  const buildSearchIndex = async (language) => {
+    const locale = await getLocale(language);
+    return navbarSearchDefinitions.map((definition) => {
+      const title = getLocaleValue(locale, definition.title);
+      const description = getLocaleValue(locale, definition.description);
+      const keywords = definition.keywords ? getLocaleValue(locale, definition.keywords) : '';
+      const aliases = (definition.aliases || []).map((key) => getLocaleValue(locale, key)).filter(Boolean);
+      return {
+        title,
+        description: description || '',
+        searchText: normalizeSearchText([title, description, keywords, ...aliases].join(' ')),
+        url: new URL(definition.path, siteRoot).href,
+        category: getLocaleValue(locale, definition.category) || ''
+      };
+    }).filter((item) => item.title);
+  };
+
+  // وضع القائمة أسفل خانة البحث مع إبقائها داخل حدود الشاشة.
+  const positionSearchPanel = () => {
+    if (!activeSearchInput) return;
+    const rect = activeSearchInput.getBoundingClientRect();
+    const panelWidth = Math.min(360, Math.max(220, window.innerWidth - 16));
+    const isRtl = document.documentElement.dir === 'rtl';
+    const preferredLeft = isRtl ? rect.left : rect.right - panelWidth;
+    const left = Math.max(8, Math.min(preferredLeft, window.innerWidth - panelWidth - 8));
+    const topLimit = Math.max(8, window.innerHeight - resultsPanel.offsetHeight - 8);
+    resultsPanel.style.width = `${panelWidth}px`;
+    resultsPanel.style.left = `${left}px`;
+    resultsPanel.style.top = `${Math.max(8, Math.min(rect.bottom + 8, topLimit))}px`;
+  };
+
+  const closeSearchPanel = () => {
+    searchRequestId += 1;
+    resultsPanel.classList.remove('is-visible');
+    searchInputs.forEach((input) => {
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+    });
+    activeSearchInput = null;
+    activeResults = [];
+    activeResultIndex = -1;
+  };
+
+  const selectSearchResult = (index) => {
+    const options = Array.from(resultsPanel.querySelectorAll('[role="option"]'));
+    if (!options.length) return;
+    activeResultIndex = (index + options.length) % options.length;
+    options.forEach((option, optionIndex) => {
+      const selected = optionIndex === activeResultIndex;
+      option.setAttribute('aria-selected', String(selected));
+      if (selected) {
+        activeSearchInput.setAttribute('aria-activedescendant', option.id);
+        option.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  };
+
+  const renderSearchResults = (items, query, language) => {
+    const terms = normalizeSearchText(query).split(' ').filter(Boolean);
+    const messages = searchMessages[language] || searchMessages.en;
+    const matches = items.map((item) => {
+      if (!terms.every((term) => item.searchText.includes(term))) return null;
+      const title = normalizeSearchText(item.title);
+      let score = terms.filter((term) => title.includes(term)).length * 3;
+      if (title.startsWith(normalizeSearchText(query))) score += 8;
+      else if (title.includes(normalizeSearchText(query))) score += 5;
+      return { item, score };
+    }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 7);
+
+    resultsPanel.replaceChildren();
+    activeResults = matches.map((match) => match.item);
+    activeResultIndex = -1;
+
+    if (!matches.length) {
+      const emptyMessage = document.createElement('div');
+      emptyMessage.className = 'search-empty';
+      emptyMessage.textContent = messages.empty;
+      resultsPanel.appendChild(emptyMessage);
+    } else {
+      matches.forEach(({ item }, index) => {
+        const option = document.createElement('div');
+        option.className = 'search-result-option';
+        option.id = `navbar-search-result-${index}`;
+        option.setAttribute('role', 'option');
+        option.setAttribute('aria-selected', 'false');
+        option.dataset.resultIndex = String(index);
+
+        const title = document.createElement('span');
+        title.className = 'search-result-title';
+        title.textContent = item.title;
+
+        const category = document.createElement('span');
+        category.className = 'search-result-category';
+        category.textContent = item.category;
+
+        const description = document.createElement('span');
+        description.className = 'search-result-description';
+        description.textContent = item.description;
+
+        option.append(title, category, description);
+        resultsPanel.appendChild(option);
+      });
+    }
+
+    resultsPanel.setAttribute('aria-label', messages.label);
+    resultsPanel.classList.add('is-visible');
+    activeSearchInput.setAttribute('aria-expanded', 'true');
+    positionSearchPanel();
+  };
+
+  const showSearchMessage = (message, input) => {
+    resultsPanel.replaceChildren();
+    const status = document.createElement('div');
+    status.className = 'search-empty';
+    status.textContent = message;
+    resultsPanel.appendChild(status);
+    resultsPanel.classList.add('is-visible');
+    input.setAttribute('aria-expanded', 'true');
+    positionSearchPanel();
+  };
+
+  // البحث بعد مهلة قصيرة لتقليل التحديثات أثناء الكتابة السريعة.
+  const runNavbarSearch = async (input) => {
+    const query = input.value.trim();
+    activeSearchInput = input;
+    const requestId = ++searchRequestId;
+    if (!query) {
+      closeSearchPanel();
+      return [];
+    }
+
+    const language = getLanguage();
+    showSearchMessage((searchMessages[language] || searchMessages.en).loading, input);
+    try {
+      const items = await buildSearchIndex(language);
+      if (requestId !== searchRequestId || activeSearchInput !== input) return [];
+      renderSearchResults(items, query, language);
+      return activeResults;
+    } catch (error) {
+      if (requestId !== searchRequestId) return [];
+      showSearchMessage((searchMessages[language] || searchMessages.en).empty, input);
+      return [];
+    }
+  };
+
+  // تنفيذ البحث من الأيقونة بنفس نتيجة Enter، بما في ذلك انتظار اكتمال البحث.
+  const submitNavbarSearch = async (input) => {
+    window.clearTimeout(searchTimer);
+    input.focus();
+    const results = await runNavbarSearch(input);
+    if (!results.length || activeSearchInput !== input) return;
+    const selectedIndex = activeResultIndex < 0 ? 0 : activeResultIndex;
+    window.location.assign(results[selectedIndex].url);
+  };
+
+  searchInputs.forEach((input) => {
+    const searchButton = input.closest('.search-box')?.querySelector('.search-icon');
+    if (searchButton) {
+      searchButton.setAttribute('aria-label', input.placeholder || 'Search');
+      searchButton.addEventListener('click', () => submitNavbarSearch(input));
+    }
+
+    input.addEventListener('focus', () => {
+      activeSearchInput = input;
+      if (input.value.trim()) runNavbarSearch(input);
+    });
+    input.addEventListener('input', () => {
+      window.clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(() => runNavbarSearch(input), 120);
+    });
+    input.addEventListener('keydown', (event) => {
+      const options = resultsPanel.querySelectorAll('[role="option"]');
+      if (event.key === 'ArrowDown' && options.length) {
+        event.preventDefault();
+        selectSearchResult(activeResultIndex + 1);
+      } else if (event.key === 'ArrowUp' && options.length) {
+        event.preventDefault();
+        selectSearchResult(activeResultIndex < 0 ? options.length - 1 : activeResultIndex - 1);
+      } else if (event.key === 'Enter' && options.length) {
+        event.preventDefault();
+        const selectedIndex = activeResultIndex < 0 ? 0 : activeResultIndex;
+        window.location.assign(activeResults[selectedIndex].url);
+      } else if (event.key === 'Escape') {
+        closeSearchPanel();
+      }
+    });
+  });
+
+  resultsPanel.addEventListener('pointermove', (event) => {
+    const option = event.target.closest('[role="option"]');
+    if (option) selectSearchResult(Number(option.dataset.resultIndex));
+  });
+  resultsPanel.addEventListener('click', (event) => {
+    const option = event.target.closest('[role="option"]');
+    if (!option) return;
+    const result = activeResults[Number(option.dataset.resultIndex)];
+    if (result) window.location.assign(result.url);
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (!resultsPanel.contains(event.target) && !searchInputs.some((input) => input === event.target)) closeSearchPanel();
+  });
+  window.addEventListener('scroll', closeSearchPanel, { passive: true });
+  window.addEventListener('resize', closeSearchPanel);
 });
-
-});
-
-
-
-
- 
-
-
