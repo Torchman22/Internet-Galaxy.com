@@ -286,16 +286,8 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   const siteRoot = searchScript ? new URL('../', searchScript.src) : new URL('./', window.location.href);
 
-  // مفاتيح نتائج البحث مأخوذة من ملفات الترجمة، والمسارات تشير إلى صفحات موجودة.
-  const navbarSearchDefinitions = [
-    { title: 'article2.title', description: 'article2.description', keywords: 'article2.keywords', aliases: ['a1_title', 'a1_desc', 'c1_title', 'c1_desc'], path: 'Articles/Articles/Article-1 (smooking).html', category: 'articles' },
-    { title: 'article3.title', description: 'article3.description', keywords: 'article3.keywords', aliases: ['a2_title', 'a2_desc', 'c2_title', 'c2_desc'], path: 'Articles/Articles/Article-2 (AI).html', category: 'articles' },
-    { title: 'article4.title', description: 'article4.description', keywords: 'article4.keywords', aliases: ['a3_title', 'a3_desc', 'c3_title', 'c3_desc'], path: 'Articles/Articles/Article-3 (غض البصر).html', category: 'articles' },
-    { title: 'article1.title', description: 'article1.description', keywords: 'article1.keywords', aliases: ['a5_title', 'a5_desc', 'c4_title', 'c4_desc'], path: 'Articles/Articles/Articl-4 (العادة السرية).html', category: 'articles' },
-    { title: 'article5.title', description: 'article5.description', keywords: 'article5.keywords', aliases: ['a4_title', 'a4_desc', 'b1_title', 'b1_desc'], path: 'Articles/Programs/Eye Rest Article.html', category: 'programs' },
-    { title: 'b2_title', description: 'b2_desc', aliases: [], path: 'Programs.html#security-programs', category: 'programs' },
-    { title: 'about_title', description: 'about_desc', aliases: ['contact_title', 'contact_desc'], path: 'About.html', category: 'about' }
-  ];
+  // يبدأ الفهرس من الصفحات الرئيسية ويتتبع روابط HTML الداخلية تلقائيًا.
+  const searchPageSeeds = ['index.html', 'Articles.html', 'Programs.html', 'About.html'];
 
   // رسائل واجهة البحث مترجمة لتظل واضحة عند تبديل لغة الموقع.
   const searchMessages = {
@@ -327,6 +319,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   const localeCache = new Map();
+  const searchIndexCache = new Map();
   let activeSearchInput = null;
   let activeResults = [];
   let activeResultIndex = -1;
@@ -368,20 +361,130 @@ document.addEventListener("DOMContentLoaded", () => {
     .replace(/\s+/g, ' ');
 
   const buildSearchIndex = async (language) => {
-    const locale = await getLocale(language);
-    return navbarSearchDefinitions.map((definition) => {
-      const title = getLocaleValue(locale, definition.title);
-      const description = getLocaleValue(locale, definition.description);
-      const keywords = definition.keywords ? getLocaleValue(locale, definition.keywords) : '';
-      const aliases = (definition.aliases || []).map((key) => getLocaleValue(locale, key)).filter(Boolean);
-      return {
-        title,
-        description: description || '',
-        searchText: normalizeSearchText([title, description, keywords, ...aliases].join(' ')),
-        url: new URL(definition.path, siteRoot).href,
-        category: getLocaleValue(locale, definition.category) || ''
+    if (searchIndexCache.has(language)) return searchIndexCache.get(language);
+
+    const indexPromise = (async () => {
+      const locale = await getLocale(language);
+      const rootPath = siteRoot.pathname.endsWith('/') ? siteRoot.pathname : `${siteRoot.pathname}/`;
+      const excludedFolders = ['css/', 'javascript/', 'locales/', 'images/', 'downloads/', '.vscode/'];
+      const queue = searchPageSeeds.map((path) => new URL(path, siteRoot));
+      const visited = new Set();
+      const items = [];
+      const maxPages = 200;
+
+      const getPageUrl = (href, baseUrl) => {
+        try {
+          const url = new URL(href, baseUrl);
+          if (url.origin !== siteRoot.origin || !url.pathname.startsWith(rootPath)) return null;
+
+          const relativePath = url.pathname.slice(rootPath.length);
+          if (!/\.html?$/i.test(relativePath)) return null;
+          if (excludedFolders.some((folder) => relativePath.toLowerCase().startsWith(folder))) return null;
+
+          url.search = '';
+          url.hash = '';
+          return url;
+        } catch (_) {
+          return null;
+        }
       };
-    }).filter((item) => item.title);
+
+      // تحميل عدة صفحات بالتوازي مع منع تكرار الروابط وحصر الفهرسة بصفحات HTML.
+      while (queue.length && visited.size < maxPages) {
+        const batch = [];
+        while (queue.length && batch.length < 6 && visited.size < maxPages) {
+          const candidate = queue.shift();
+          const pageUrl = getPageUrl(candidate.href, siteRoot);
+          if (!pageUrl || visited.has(pageUrl.href)) continue;
+          visited.add(pageUrl.href);
+          batch.push(pageUrl);
+        }
+
+        const pages = await Promise.all(batch.map(async (url) => {
+          try {
+            const response = await fetch(url.href);
+            if (!response.ok) return null;
+            const contentType = response.headers.get('content-type') || '';
+            if (contentType && !contentType.toLowerCase().includes('html')) return null;
+            const markup = await response.text();
+            return { url, document: new DOMParser().parseFromString(markup, 'text/html') };
+          } catch (_) {
+            return null;
+          }
+        }));
+
+        pages.forEach((page) => {
+          if (!page) return;
+          const { url, document: pageDocument } = page;
+
+          // اكتشاف المقالات والصفحات المرتبطة من داخل كل صفحة تمت زيارتها.
+          pageDocument.querySelectorAll('a[href]').forEach((link) => {
+            const linkedPage = getPageUrl(link.getAttribute('href'), url);
+            if (linkedPage && !visited.has(linkedPage.href)) queue.push(linkedPage);
+          });
+
+          const relativePath = url.pathname.slice(rootPath.length);
+          const normalizedPath = relativePath.toLowerCase();
+          // صفحات الفهرسة تُستخدم لاكتشاف المقالات ولا تظهر كنسخ مكررة في النتائج.
+          if (normalizedPath === 'index.html' || normalizedPath === 'articles.html') return;
+
+          const articleId = pageDocument.querySelector('meta[name="article-id"]')?.content.trim();
+          const articleData = articleId ? getLocaleValue(locale, articleId) : null;
+          const localizedText = (element) => {
+            if (!element) return '';
+            const key = element.getAttribute('data-lang');
+            const translation = key ? getLocaleValue(locale, key) : '';
+            return typeof translation === 'string' ? translation : element.textContent.trim();
+          };
+
+          const title = articleData?.title
+            || localizedText(pageDocument.querySelector('h1, h2'))
+            || pageDocument.querySelector('meta[property="og:title"]')?.content
+            || pageDocument.title
+            || relativePath;
+          const metaDescription = pageDocument.querySelector('meta[name="description"]')?.content || '';
+          const metaKeywords = articleData?.keywords
+            || pageDocument.querySelector('meta[name="keywords"]')?.content
+            || '';
+
+          const contentDocument = pageDocument.body.cloneNode(true);
+          contentDocument.querySelectorAll(
+            'script, style, noscript, nav, footer, .normal_navbar, .mobile_navbar, .lang-menu, .lang-menu2, .mobile-language-menu, .search-box, .search-result-panel'
+          ).forEach((element) => element.remove());
+          contentDocument.querySelectorAll('[data-lang]').forEach((element) => {
+            const translation = getLocaleValue(locale, element.dataset.lang);
+            if (typeof translation === 'string') element.textContent = translation;
+          });
+          const pageText = (contentDocument.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24000);
+          const description = articleData?.description || metaDescription || pageText.slice(0, 220);
+          const categoryKey = normalizedPath === 'about.html'
+            ? 'about'
+            : (normalizedPath === 'programs.html' || normalizedPath.toLowerCase().includes('/programs/'))
+              ? 'programs'
+              : 'articles';
+
+          if (title && pageText) {
+            items.push({
+              title,
+              description,
+              searchText: normalizeSearchText([title, description, metaKeywords, pageText].join(' ')),
+              url: url.href,
+              category: getLocaleValue(locale, categoryKey) || ''
+            });
+          }
+        });
+      }
+
+      return items;
+    })();
+
+    searchIndexCache.set(language, indexPromise);
+    try {
+      return await indexPromise;
+    } catch (error) {
+      searchIndexCache.delete(language);
+      throw error;
+    }
   };
 
   // وضع القائمة أسفل خانة البحث مع إبقائها داخل حدود الشاشة.
