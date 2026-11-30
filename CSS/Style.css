@@ -124,6 +124,20 @@
   transition: transform 0.3s ease;
 }
 
+/* إظهار الشريط بعد تحميل نصوص روابطه لمنع انتقال البحث عند اكتمال الترجمة. */
+.normal_navbar,
+.mobile_navbar {
+  opacity: 1;
+  visibility: visible;
+  transition: transform 0.3s ease, opacity 0.12s ease;
+}
+
+html:not(.navbar-ready) .normal_navbar,
+html:not(.navbar-ready) .mobile_navbar {
+  opacity: 0;
+  visibility: hidden;
+}
+
 
 .navbar.hidden {
   transform: translateY(-100%);
@@ -186,7 +200,12 @@ html[dir="rtl"] .footer-links a {
   transform: translateY(-50%);
   color: #888;
   font-size: 18px;
-  pointer-events: none; /* لا تجعل العدسة قابلة للنقر */
+  pointer-events: auto;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  line-height: 1;
 }
 
 /* ⭐ الوضع الإنجليزي (LTR) — كما هو */
@@ -455,14 +474,26 @@ body {
   margin: 0 auto;
 }
 
-/* الأعمدة الجانبية */
-.ad-column {
+/* يحتفظ الغلاف المحايد بمساحة العمود إذا أخفى مانع الإعلانات محتواه. */
+.side-slot {
+  flex: 0 0 200px;
   width: 200px;
+  box-sizing: content-box;
   background-color: #f9f9f9;
   border-radius: 6px;
   padding: 10px;
   color: #555;
   font-size: 14px;
+}
+
+.ad-column {
+  width: 100%;
+  box-sizing: border-box;
+  background: transparent;
+  border-radius: inherit;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
   opacity: 0.9;
 }
 
@@ -482,22 +513,23 @@ body {
 
 /* استجابة للشاشات المتوسطة */
 @media (max-width: 992px) {
-  .ad-right {
+  .side-right {
     display: none;
   }
 
-  .vertical-separator:last-of-type {
+  .main-area + .vertical-separator {
     display: none;
   }
 
-  .ad-left {
+  .side-left {
+    flex-basis: 120px;
     width: 120px;
   }
 }
 
 /* في الهاتف نخفي كل شيء غير المحتوى */
 @media (max-width: 768px) {
-  .ad-left, .ad-right, .vertical-separator {
+  .side-left, .side-right, .vertical-separator {
     display: none;
   }
 
@@ -765,7 +797,8 @@ body {
     width: 100px; 
     text-align: center; 
     font-weight: bold; 
-    margin-top: 5px; 
+    margin-top: 5px;
+    margin-inline-start: auto; 
     position: relative; 
     color: rgb(218, 215, 215); 
     padding-right: 20px; 
@@ -777,7 +810,19 @@ body {
     justify-content: space-between; 
     line-height: 2; 
     cursor: pointer; 
+    transition: opacity 0.16s ease;
 } 
+
+.lang-menu2 .selected-lang2 {
+    transition: opacity 0.16s ease;
+}
+
+/* إبقاء مساحة محدد اللغة ثابتة وإظهاره بعد تهيئة اللغة والاتجاه. */
+html:not(.language-ready) .lang-menu .selected-lang,
+html:not(.language-ready) .lang-menu2 .selected-lang2 {
+    visibility: hidden;
+    opacity: 0;
+}
 .lang-menu .selected-lang:before { 
     content: ''; 
     display: inline-block; 
@@ -828,6 +873,15 @@ body {
 .lang-menu ul li:hover { 
     background-color: #f2f2f2; 
 } 
+
+/* إظهار نص خيارات اللغة باللون الأبيض عند التحويم أو التركيز أو الضغط. */
+.lang-menu ul li:hover > a,
+.lang-menu ul li:focus-within > a,
+.lang-menu ul li > a:hover,
+.lang-menu ul li > a:focus-visible,
+.lang-menu ul li > a:active {
+    color: #fff;
+}
  
 /*عرض الاعلام في القائمة والشريط العلوي*/
 /* ⭐ الأساس (للكل) */
@@ -1035,9 +1089,14 @@ html[dir="ltr"] .lang-menu ul li a {
     margin-top: 9px;
     position: relative;  /* مهم جداً */
     color: rgb(218, 215, 215);
-    margin-left: auto;
+    margin-inline-start: auto;
     padding-right: 0px;
     padding-left: 20px;
+}
+
+/* إخفاء قائمة الهاتف قبل نقلها للقائمة العائمة حتى لا تظهر أفقياً عند التحميل. */
+.lang-menu2 > ul {
+    display: none;
 }
 
 /* Selected language display */
@@ -1060,79 +1119,64 @@ html[dir="ltr"] .lang-menu ul li a {
     background-repeat: no-repeat;
 }
 
-/* Dropdown menu - حل الجوانب */
-.lang-menu2 ul {
-    position: absolute;
-    display: none;
-    background: rgb(178, 177, 177);
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    z-index: 99999;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.2);
-    border-radius: 6px;
-    width: 140px;  /* حجم ثابت */
-    top: 100%;  /* يظهر أسفل اللغة مباشرة */
-    right: 0;  /* يلتصق بالجهة اليمنى للغة */
+/* قائمة الهاتف العائمة خارج منطقة التمرير لتظهر كاملة أسفل زر اللغة. */
+.mobile-language-menu {
+  position: fixed;
+  z-index: 3000;
+  display: block;
+  box-sizing: border-box;
+  max-height: min(420px, calc(100vh - 56px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  background: rgb(178, 177, 177);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-5px);
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
 }
 
-/* في حالة RTL (العربية) */
-html[dir="rtl"] .lang-menu2 ul {
-    right: auto;
-    left: 0;  /* يلتصق بالجهة اليسرى للغة */
+.mobile-language-menu.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
 }
 
-/* للشاشات الصغيرة - يمنع خروج القائمة عن الشاشة */
-@media (max-width: 480px) {
-    .lang-menu2 ul {
-        position: fixed;
-        top: auto;
-        bottom: auto;
-        width: 140px;  /* حجم ثابت لا يتغير */
-    }
-    
-    /* إذا كانت اللغة في أقصى اليمين */
-    html[dir="ltr"] .lang-menu2 ul {
-        right: 5px;  /* هامش صغير من اليمين */
-        left: auto;
-        top: 50px;  /* أسفل الشريط العلوي */
-    }
-    
-    /* إذا كانت اللغة في أقصى اليسار (للعربية) */
-    html[dir="rtl"] .lang-menu2 ul {
-        left: 5px;  /* هامش صغير من اليسار */
-        right: auto;
-        top: 50px;  /* أسفل الشريط العلوي */
-    }
+.mobile-language-menu li {
+  display: block;
+  list-style: none;
 }
 
-.lang-menu2:hover ul {
-    display: block;
+.mobile-language-menu li a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  color: rgb(51, 50, 50);
+  text-decoration: none;
+  text-align: start;
 }
 
-/* Dropdown items */
-.lang-menu2 ul li {
-    list-style: none;
-    display: block;
+.mobile-language-menu li:hover,
+.mobile-language-menu li:focus-within {
+  background-color: #f2f2f2;
 }
 
-.lang-menu2 ul li a {
-    color: rgb(51, 50, 50);
-    text-decoration: none;
-    width: 140px;
-    padding: 10px 12px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    box-sizing: border-box;
+html[dir="rtl"] .mobile-language-menu {
+  direction: rtl;
+  text-align: right;
 }
-
-.lang-menu2 ul li:hover {
-    background-color: #f2f2f2;
-}
-
 /* Common flag icon styles */
 .lang-menu2 ul li a:before,
+.mobile-language-menu li a:before,
 .selected-lang2:before {
     content: '';
     display: inline-block;
@@ -1396,3 +1440,84 @@ body.lang-ru .articles-container {
 
                                                                                                     /*end*/
 
+/* نافذة نتائج البحث المنسدلة أسفل خانة البحث. */
+.search-result-panel {
+  position: fixed;
+  z-index: 2200;
+  width: min(360px, calc(100vw - 16px));
+  max-height: min(55vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #fff;
+  color: #263238;
+  border: 1px solid rgba(28, 47, 64, 0.14);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-5px);
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
+}
+
+.search-result-panel.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.search-result-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  cursor: pointer;
+  border-bottom: 1px solid #edf0f2;
+  text-align: start;
+  transition: background-color 0.14s ease;
+}
+
+.search-result-option:last-child {
+  border-bottom: 0;
+}
+
+.search-result-option:hover,
+.search-result-option[aria-selected="true"] {
+  background: #eef5fb;
+}
+
+.search-result-title {
+  color: #263238;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.search-result-category {
+  color: #53758c;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.search-result-description {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #65727c;
+  font-size: 12px;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.search-empty {
+  padding: 16px;
+  color: #65727c;
+  font-size: 13px;
+  text-align: center;
+}
+
+.search-box input[type="text"]:focus-visible {
+  box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.24);
+}
