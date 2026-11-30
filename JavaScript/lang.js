@@ -17,9 +17,97 @@ document.addEventListener("DOMContentLoaded", async () => {
     ru: { name: "Русский", dir: "ltr", font: "'Roboto', sans-serif" }
   };  
  
-  const langMenu = document.querySelector(".lang-menu");  
-  const langMenu2 = document.querySelector(".lang-menu2");  // ⭐ NEW  
- 
+  const langMenu = document.querySelector(".lang-menu");
+  const langMenu2 = document.querySelector(".lang-menu2");
+
+  // نقل قائمة الهاتف إلى body حتى لا يقصّها شريط التمرير الأفقي.
+  if (langMenu2) {
+    const trigger = langMenu2.querySelector(".selected-lang2");
+    const menu = langMenu2.querySelector("ul");
+    if (trigger && menu) {
+      menu.id = menu.id || "mobile-language-options";
+      menu.classList.add("mobile-language-menu");
+      document.body.appendChild(menu);
+
+      trigger.setAttribute("role", "button");
+      trigger.setAttribute("tabindex", "0");
+      trigger.setAttribute("aria-haspopup", "true");
+      trigger.setAttribute("aria-controls", menu.id);
+      trigger.setAttribute("aria-expanded", "false");
+      menu.setAttribute("aria-hidden", "true");
+
+      const closeLanguageMenu = () => {
+        menu.classList.remove("is-open");
+        menu.setAttribute("aria-hidden", "true");
+        trigger.setAttribute("aria-expanded", "false");
+      };
+
+      // تثبيت القائمة أسفل زر اللغة ومحاذاتها دون خروجها عن حدود الشاشة.
+      const openLanguageMenu = () => {
+        menu.classList.add("is-open");
+        menu.setAttribute("aria-hidden", "false");
+        trigger.setAttribute("aria-expanded", "true");
+
+        const rect = trigger.getBoundingClientRect();
+        const width = Math.max(120, Math.min(168, window.innerWidth - 16));
+        const isRtl = document.documentElement.dir === "rtl";
+        const preferredLeft = isRtl ? rect.right - width : rect.left;
+        const left = Math.max(8, Math.min(preferredLeft, window.innerWidth - width - 8));
+        const top = rect.bottom + 7;
+        const availableHeight = Math.max(100, window.innerHeight - top - 8);
+
+        menu.style.left = `${left}px`;
+        menu.style.right = "auto";
+        menu.style.top = `${top}px`;
+        menu.style.width = `${width}px`;
+        menu.style.maxHeight = `${Math.min(420, availableHeight)}px`;
+      };
+
+      trigger.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (menu.classList.contains("is-open")) closeLanguageMenu();
+        else openLanguageMenu();
+      });
+
+      trigger.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          trigger.click();
+        } else if (event.key === "ArrowDown") {
+          event.preventDefault();
+          openLanguageMenu();
+          menu.querySelector("a[data-set-lang]")?.focus();
+        } else if (event.key === "Escape") {
+          closeLanguageMenu();
+        }
+      });
+
+      // إغلاق القائمة عند اختيار لغة أو التفاعل خارجها.
+      menu.addEventListener("click", (event) => {
+        if (event.target.closest("[data-set-lang]")) closeLanguageMenu();
+      });
+      document.addEventListener("pointerdown", (event) => {
+        if (!trigger.contains(event.target) && !menu.contains(event.target)) closeLanguageMenu();
+      });
+      document.addEventListener("focusin", (event) => {
+        if (!trigger.contains(event.target) && !menu.contains(event.target)) closeLanguageMenu();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeLanguageMenu();
+      });
+
+      // إخفاء القائمة فور تحريك الصفحة أو شريط الهاتف، مع السماح بتمرير القائمة نفسها.
+      const closeOnPageScroll = (event) => {
+        if (!menu.contains(event.target)) closeLanguageMenu();
+      };
+      window.addEventListener("scroll", closeOnPageScroll, { passive: true, capture: true });
+      window.addEventListener("wheel", closeOnPageScroll, { passive: true, capture: true });
+      window.addEventListener("touchmove", closeOnPageScroll, { passive: true, capture: true });
+      window.addEventListener("resize", closeLanguageMenu);
+      const navScrollArea = langMenu2.closest(".navbar-scroll");
+      if (navScrollArea) navScrollArea.addEventListener("scroll", closeLanguageMenu, { passive: true });
+    }
+  }
   // 🌍 تحديد اللغة حسب IP 
   async function detectLanguageByIP() { 
     try { 
@@ -62,35 +150,55 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.body.className = "";
     document.body.classList.add(`lang-${lang}`);
 
-    if (langMenu) {   
-      if (document.documentElement.dir === "ltr") {   
-        langMenu.style.marginLeft = "auto";   
-        langMenu.style.marginRight = "0";   
-      } else {   
-        langMenu.style.marginLeft = "0";   
-        langMenu.style.marginRight = "auto";   
-      }   
-    }    
- 
-    const BASE_PATH = window.location.hostname.includes("github.io")
-  ? "/Internet-Galaxy.com"
-  : "";
+fetch(`/locales/${lang}.json`)    
+  .then(res => res.json())    
+  .then(data => {    
 
-fetch(`${BASE_PATH}/locales/${lang}.json`)    
-      .then(res => res.json())    
-      .then(data => {    
-        document.querySelectorAll("[data-lang]").forEach(el => {    
-          const key = el.dataset.lang;    
-          if (data[key]) {    
-            
-          if (el.tagName === "INPUT") {  
-            el.placeholder = data[key];  
-          } else {  
-            el.innerHTML = data[key]; // ⭐ يفضل innerHTML لدعم <br> و HTML داخل ملفات JSON
-          }
- 
-          }    
-        });    
+    // ===== الترجمة العادية =====
+    document.querySelectorAll("[data-lang]").forEach(el => {    
+      const key = el.dataset.lang;    
+      if (data[key]) {    
+
+        if (el.tagName === "INPUT") {  
+          el.placeholder = data[key];  
+        } else {  
+          el.innerHTML = data[key]; // ⭐ يدعم HTML داخل JSON
+        }
+
+      }    
+    });    
+
+    
+    // ===== ⭐ التعديل المضاف (SEO عام حسب article-id) =====
+    const articleMeta = document.querySelector('meta[name="article-id"]');
+
+    if (articleMeta) {
+      const articleId = articleMeta.getAttribute("content");
+
+      if (articleId && data[articleId]) {
+
+        const seo = data[articleId];
+
+        // تحديث title
+        if (seo.title) {
+          document.title = seo.title;
+        }
+
+        // تحديث description
+        const metaDescription = document.querySelector('meta[name="description"]');
+        if (metaDescription && seo.description) {
+          metaDescription.setAttribute("content", seo.description);
+        }
+
+        // تحديث keywords
+        const metaKeywords = document.querySelector('meta[name="keywords"]');
+        if (metaKeywords && seo.keywords) {
+          metaKeywords.setAttribute("content", seo.keywords);
+        }
+
+      }
+    }
+    
 
         // ⭐ تحديث روابط التحميل حسب اللغة
     updateDownloadLinks(lang);
@@ -106,7 +214,13 @@ fetch(`${BASE_PATH}/locales/${lang}.json`)
 
       })    
 
-      .catch(err => console.log("Language error:", err));    
+      .catch(err => console.log("Language error:", err))
+      .finally(() => {
+        // إظهار الشريط بعد اكتمال ترجمة روابطه لمنع تحرك عناصره عند التحميل.
+        if (document.documentElement.lang === lang) {
+          document.documentElement.classList.add("navbar-ready");
+        }
+      });
  
 // تحديث كلا العنصرين (النسخة العادية والموبايل)
     if (currentLangText) {    
@@ -121,6 +235,9 @@ fetch(`${BASE_PATH}/locales/${lang}.json`)
       currentLangMobile.classList.remove("en","ar","fr","de","es","zh","hi","ja","id","ko","ru"); 
       currentLangMobile.classList.add(lang); 
     }    
+
+    // إظهار محدد اللغة بعد اكتمال ضبط الاتجاه والاسم حتى لا يقفز الشريط عند التحميل.
+    document.documentElement.classList.add("language-ready");
   }       
  
   // ⭐ تعديل: تحديد اللغة من URL parameter أولاً
